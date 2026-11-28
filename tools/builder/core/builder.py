@@ -36,6 +36,13 @@ def _container_time(line):
 # The codes in square brackets tell us which problem a player hit from the one line they send.
 MSYS2_MISSING = ("[BB-MSYS2-MISSING] MSYS2 was not found. The build installs it for you; if that fails, get it from "
                  "https://www.msys2.org and install it in the default folder C:\\msys64.")
+MSYS2_KEYRING = "[BB-MSYS2-KEYRING] MSYS2 rejects the signatures of its package lists"
+
+# A half set up keyring has trustdb.gpg but untrusted keys, so the first-time check skips it. pacman then says this.
+PACMAN_BAD_SIGNATURE = re.compile(r"is unknown trust|invalid or corrupted database \(PGP signature\)")
+# Same two commands as MSYS2's own first-time setup, on an empty keyring. The old one is kept as a backup.
+KEYRING_REBUILD = ('d=/etc/pacman.d/gnupg; gpgconf --homedir "$d" --kill all; '
+                   '{ [ ! -d "$d" ] || mv "$d" "$d.bak.$(date +%Y%m%d%H%M%S)"; } && pacman-key --init && pacman-key --populate msys2')
 
 
 def is_certificate_error(e):
@@ -685,6 +692,7 @@ class Builder:
         if rc not in (0, None):
             raise RuntimeError("MSYS2 could not set up its package keyring (exit code %s). Close other MSYS2 windows, check that the "
                                "clock of this PC is right, and try again." % rc)
+        keyring_rebuilt = False
         for rnd in range(1, 5):
             if task.cancel_requested:
                 return
@@ -693,6 +701,13 @@ class Builder:
             a, e = self.msys_cmd("pacman --noconfirm -Suy")
             rc, lines = self._run_proc(task, Step("pacman -Suy", "install", a, e, retries=3), low, [])
             text = "\n".join(lines)
+            if rc not in (0, None) and PACMAN_BAD_SIGNATURE.search(text):
+                if keyring_rebuilt:
+                    raise RuntimeError(MSYS2_KEYRING + ", also with a new keyring. Check that the clock of this PC is right "
+                                       "and that no antivirus or proxy changes downloads, then try again.")
+                self._rebuild_keyring(task, low)
+                keyring_rebuilt = True
+                continue
             if rc == 0 and ("there is nothing to do" in text and "starting full system upgrade" in text.lower()) :
                 task.log("-- system is up to date")
                 return
@@ -701,6 +716,15 @@ class Builder:
             if rc not in (0, None) and not re.search(r"terminate|restart|msys2-runtime|core system", text, re.I) and rnd >= 2:
                 raise RuntimeError("pacman -Suy failed (exit code %s); see the lines above." % rc)
         task.log("-- the update ran 4 rounds; going on with the package install")
+
+    def _rebuild_keyring(self, task, low):
+        task.log("")
+        task.log("-- pacman rejects the package signatures: setting up a new keyring (the old one is kept as a backup)")
+        a, e = self.msys_cmd(KEYRING_REBUILD)
+        rc, _ = self._run_proc(task, Step("keyring repair", "install", a, e), low, [])
+        if rc not in (0, None) and not task.cancel_requested:
+            raise RuntimeError(MSYS2_KEYRING + " and setting up a new keyring failed (exit code %s). Close all MSYS2 "
+                               "windows and try again." % rc)
 
     def _wait_pacman_lock(self, task, root):
         lock = os.path.join(root, "var", "lib", "pacman", "db.lck")

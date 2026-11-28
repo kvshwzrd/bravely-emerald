@@ -67,7 +67,7 @@ def log_text(task):
 STUB_PACMAN = r'''
 import json, os, sys
 d, script = sys.argv[1], sys.argv[2]
-kind = "keyring" if "pacman-key" in script else "sync" if "-Suy" in script else "install" if "--needed" in script else "other"
+kind = "repair" if "$d.bak" in script else "keyring" if "pacman-key" in script else "sync" if "-Suy" in script else "install" if "--needed" in script else "other"
 n_file = os.path.join(d, kind + ".n")
 n = int(open(n_file).read()) if os.path.exists(n_file) else 0
 open(n_file, "w").write(str(n + 1))
@@ -180,6 +180,37 @@ class StubPacmanTests(unittest.TestCase):
         self.assertEqual(t.state, "failed")
         self.assertIn("could not set up its package keyring", log_text(t))
         self.assertNotIn("sync", self.calls())
+
+    BAD_SIGNATURE = ('error: msys: signature from "Christoph Reiter (MSYS2 development key) <reiter.christoph@gmail.com>" is unknown trust\n'
+                     'error: failed to synchronize all databases (invalid or corrupted database (PGP signature))')
+    UP_TO_DATE = ":: Starting full system upgrade...\n there is nothing to do"
+
+    def test_rejected_signatures_rebuild_the_keyring_once_then_sync(self):
+        self.answers("sync", [{"out": self.BAD_SIGNATURE, "rc": 1}, {"out": self.UP_TO_DATE, "rc": 0}])
+        t = self.run_install()
+        self.assertEqual(t.state, "done", log_text(t))
+        self.assertEqual(self.calls(), ["keyring", "sync", "repair", "sync", "install"])
+
+    def test_signatures_still_rejected_after_the_repair_stop_with_a_code(self):
+        self.answers("sync", [{"out": self.BAD_SIGNATURE, "rc": 1}])
+        t = self.run_install()
+        self.assertEqual(t.state, "failed")
+        self.assertEqual(self.calls(), ["keyring", "sync", "repair", "sync"])
+        self.assertIn("[BB-MSYS2-KEYRING]", log_text(t))
+
+    def test_failed_keyring_repair_stops_with_a_code(self):
+        self.answers("sync", [{"out": self.BAD_SIGNATURE, "rc": 1}])
+        self.answers("repair", [{"out": "gpg: error", "rc": 2}])
+        t = self.run_install()
+        self.assertEqual(t.state, "failed")
+        self.assertEqual(self.calls(), ["keyring", "sync", "repair"])
+        self.assertIn("[BB-MSYS2-KEYRING]", log_text(t))
+
+    def test_signature_warnings_in_a_successful_sync_leave_the_keyring_alone(self):
+        self.answers("sync", [{"out": self.BAD_SIGNATURE + "\n" + self.UP_TO_DATE, "rc": 0}])
+        t = self.run_install()
+        self.assertEqual(t.state, "done", log_text(t))
+        self.assertNotIn("repair", self.calls())
 
     def test_resume_after_the_install_asks_pacman_for_nothing(self):
         self.b.probe.packages_missing = lambda: ([], None)
