@@ -390,6 +390,9 @@ if [ "$RUN" -eq 1 ]; then
             errs=$(grep -c "GLERR" "$DIST/userdata/gl_errors.log" || true)
             RESULT="$RESULT; GL errors logged: ${errs:-0}"
         fi
+        if grep -q "WARNING: SOFTWARE RENDERER" "$DIST/userdata/debug.log" 2>/dev/null; then
+            RESULT="$RESULT; WARNING: the game is drawn on the CPU (software renderer) and will be slow. See docs/BUILD_DECK.md, Troubleshooting"
+        fi
         rm -f "$DIST/userdata/gl_errors.log" "$DIST/userdata/debug.log"
     fi
 fi

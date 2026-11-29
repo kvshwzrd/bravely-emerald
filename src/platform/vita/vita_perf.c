@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "vita_perf.h"
 #include "vita_platform.h"
+#include "../deck/deck_buildinfo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include <sys/resource.h>
 #endif
 #include <time.h>
+#include <SDL2/SDL_cpuinfo.h>
 #endif
 
 #ifdef PLATFORM_VITA
@@ -216,13 +218,7 @@ void VitaPerf_Init(void)
     if (sSummaryFile != NULL)
     {
         setvbuf(sSummaryFile, sSummaryBuf, _IOFBF, sizeof(sSummaryBuf));
-        fprintf(sSummaryFile, "================================================================================\n");
-        fprintf(sSummaryFile, "  POKÉMON EMERALD 3DS (PS VITA PORT) — TELEMETRY & HARDWARE PROFILER LOG\n");
-        fprintf(sSummaryFile, "  CPU Frequency: %d MHz | Platform: Sony PlayStation Vita (ARM Cortex-A9)\n", VitaPlatform_GetCpuMHz());
-        fprintf(sSummaryFile, "  frame = Core 0 wall time from frame start to after the swap; other = frame minus\n");
-        fprintf(sSummaryFile, "  the named stages. Events: M map reset, X map crossing, L live tile, S sun moved,\n");
-        fprintf(sSummaryFile, "  W warm-up, F faded (sync builds), A atlas extended, C atlas slot recomposed.\n");
-        fprintf(sSummaryFile, "================================================================================\n\n");
+        DeckBuild_WriteSummaryHeader(sSummaryFile, SDL_GetCPUCount());
         fflush(sSummaryFile);
     }
 
@@ -514,6 +510,14 @@ static int DeckGpuBusyPercent(void)
 }
 #endif
 
+void VitaPerf_NoteGl(const char *vendor, const char *renderer, const char *glVersion)
+{
+    if (sSummaryFile == NULL)
+        return;
+    DeckBuild_WriteGpu(sSummaryFile, vendor, renderer, glVersion);
+    fflush(sSummaryFile);
+}
+
 void VitaPerf_LogMemory(const char *stage)
 {
     if (sSummaryFile == NULL)
@@ -602,7 +606,7 @@ static void WriteSummaryBlock(void)
     fprintf(sSummaryFile, "    - 3D Draw Calls (P1-6):avg %5.2f ms (min %5.2f, max %5.2f) [calls: %.1f, verts: %.0f]\n", mDraw3D.sum / avgFrames, MinOrZero(&mDraw3D), mDraw3D.max, mDrawCalls.sum / avgFrames, mVerts.sum / avgFrames);
     fprintf(sSummaryFile, "    - UI GBA Scanlines:   avg %5.2f ms (min %5.2f, max %5.2f)\n", mUiScan.sum / avgFrames, MinOrZero(&mUiScan), mUiScan.max);
     fprintf(sSummaryFile, "    - UI Texture Upload:  avg %5.2f ms (min %5.2f, max %5.2f)\n", mUiUp.sum / avgFrames, MinOrZero(&mUiUp), mUiUp.max);
-    fprintf(sSummaryFile, "    - vglSwapBuffers:     avg %5.2f ms (min %5.2f, max %5.2f)\n", mSwap.sum / avgFrames, MinOrZero(&mSwap), mSwap.max);
+    fprintf(sSummaryFile, "    - Buffer swap:        avg %5.2f ms (min %5.2f, max %5.2f)\n", mSwap.sum / avgFrames, MinOrZero(&mSwap), mSwap.max);
     fprintf(sSummaryFile, "    - Other (unnamed):    avg %5.2f ms (min %5.2f, max %5.2f)\n", mOther.sum / avgFrames, MinOrZero(&mOther), mOther.max);
     fprintf(sSummaryFile, "    * Named stages:       avg %5.2f ms (min %5.2f, max %5.2f)\n", mC0Active.sum / avgFrames, MinOrZero(&mC0Active), mC0Active.max);
     fprintf(sSummaryFile, "    * Whole frame:        avg %5.2f ms (min %5.2f, max %5.2f)\n", mFrame.sum / avgFrames, MinOrZero(&mFrame), mFrame.max);
@@ -655,7 +659,7 @@ static void WriteSummaryBlock(void)
         sPrevCpuMs = cpuMs;
         sPrevWallMs = wallMs;
         const int gpu = DeckGpuBusyPercent();
-        fprintf(sSummaryFile, "  DECK: RSS %ld KB (session max %ld KB) | process CPU %.0f%% of one core (window) | GPU busy ",
+        fprintf(sSummaryFile, "  PROCESS: RSS %ld KB (session max %ld KB) | process CPU %.0f%% of one core (window) | GPU busy ",
                 rss, sMaxRss, cpuPct);
         if (gpu >= 0)
             fprintf(sSummaryFile, "%d%%\n", gpu);

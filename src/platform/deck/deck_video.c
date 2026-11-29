@@ -8,6 +8,8 @@
 #include <GL/glext.h>
 #include "deck_gl_shader.h"
 #include "deck_shot.h"
+#include "deck_buildinfo.h"
+#include "vita_perf.h"
 #include "platform/vita_extras.h"
 
 static SDL_Window *sWindow;
@@ -431,6 +433,11 @@ bool DeckVideo_Init(SDL_Window **outWindow)
         SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &attrDepth);
         if (sGlDebug)
             remove(GLERR_LOG_PATH);
+        VitaPerf_NoteGl((const char *)glGetString(GL_VENDOR), (const char *)glGetString(GL_RENDERER),
+                        (const char *)glGetString(GL_VERSION));
+        DeckDebugLog("[BUILD] game version %s | %s | CPU threads %d%s\n", DeckBuild_Version(), DeckBuild_Platform(),
+                     SDL_GetCPUCount(),
+                     DeckBuild_IsSoftwareRenderer((const char *)glGetString(GL_RENDERER)) ? " | WARNING: SOFTWARE RENDERER" : "");
         DeckDebugLog("[GL] vendor=%s | renderer=%s | version=%s | glsl=%s | vblank_mode=%s\n[GL] GL_DEPTH_BITS=%d (SDL depth attr %d) | FBO ext: ARB=%d EXT=%d | DECK_GL_DEBUG=%d\n",
                      (const char *)glGetString(GL_VENDOR), (const char *)glGetString(GL_RENDERER),
                      (const char *)glGetString(GL_VERSION),

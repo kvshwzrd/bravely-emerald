@@ -652,7 +652,7 @@ int main(int argc, char **argv)
     {
         VITA_LOG("vglInitWithCustomSizes succeeded (8MB pool, 16MB RAM, 48MB CDRAM, 8MB PHYCONT)\n");
     }
-    VitaPerf_LogMemory("after vglInit");
+    VitaPerf_LogMemory("after GL init");
 #endif
 #ifdef VOXEL_SUPPORTED
     VoxelRenderer_Init();

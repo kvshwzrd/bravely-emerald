@@ -107,6 +107,36 @@ list(FILTER GAME_C EXCLUDE REGEX "/src/platform/vita/(vita_platform|vita_input)\
 # regenerate the preprocessed sources that use them.
 include_directories("${ROOT}/include" "${ROOT}/gflib" "${ROOT}/src")
 
+# --- Version shown in the logs (deck_buildinfo.c) ---
+# VERSION holds the release number. The commit comes from git in a clone, or from the marker the Builder
+# writes into the source it unpacks; it is read at configure time, which every builder run repeats.
+file(STRINGS "${ROOT}/VERSION" DECK_GAME_VERSION LIMIT_COUNT 1)
+string(STRIP "${DECK_GAME_VERSION}" DECK_GAME_VERSION)
+set(DECK_GAME_COMMIT "unknown")
+if(EXISTS "${ROOT}/.bravely-source.json")
+    file(READ "${ROOT}/.bravely-source.json" SOURCE_MARKER)
+    if(SOURCE_MARKER MATCHES "\"commit\"[ 	]*:[ 	]*\"([0-9a-f]+)\"")
+        string(SUBSTRING "${CMAKE_MATCH_1}" 0 10 DECK_GAME_COMMIT)
+    endif()
+elseif(EXISTS "${ROOT}/.git")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${ROOT}" rev-parse --short=10 HEAD
+            OUTPUT_VARIABLE GIT_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE GIT_RESULT ERROR_QUIET)
+        if(GIT_RESULT EQUAL 0)
+            set(DECK_GAME_COMMIT "${GIT_HEAD}")
+        endif()
+    endif()
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROOT}/VERSION")
+set(DECK_VERSION_H "${CMAKE_BINARY_DIR}/generated/deck_version.h")
+# configure_file rewrites the header only when its text changes
+file(WRITE "${DECK_VERSION_H}.in" "#define DECK_GAME_VERSION \"@DECK_GAME_VERSION@\"
+#define DECK_GAME_COMMIT \"@DECK_GAME_COMMIT@\"
+")
+configure_file("${DECK_VERSION_H}.in" "${DECK_VERSION_H}" @ONLY)
+message(STATUS "Game version ${DECK_GAME_VERSION} (commit ${DECK_GAME_COMMIT})")
+
 set(GENERATED_C)
 # (-Wno-trigraphs: "??" in game text, strings.c, is never meant as a trigraph)
 foreach(SOURCE IN LISTS GAME_C)
@@ -128,11 +158,16 @@ foreach(SOURCE IN LISTS GAME_C)
     if(RELATIVE_SOURCE MATCHES "src/(intro|title_screen|credits|cable_car|rayquaza_scene)\\.c$")
         set(EXTRA_PREPROC_FLAGS "${EXTRA_PREPROC_FLAGS} -DCTR_GBA_STAGE -include '${ROOT}/src/platform/vita/compat/ctr_gba_stage.h'")
     endif()
+    set(EXTRA_DEPENDS "")
+    if(RELATIVE_SOURCE STREQUAL "src/platform/deck/deck_buildinfo.c")
+        set(EXTRA_PREPROC_FLAGS "${EXTRA_PREPROC_FLAGS} -I'${CMAKE_BINARY_DIR}/generated'")
+        set(EXTRA_DEPENDS "${DECK_VERSION_H}")
+    endif()
     add_custom_command(
         OUTPUT "${OUTPUT}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${OUTPUT_DIR}"
         COMMAND /bin/sh -c "cd '${ROOT}' && '${CMAKE_C_COMPILER}' -E -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib ${GAME_DEFINES_STR} ${EXTRA_PREPROC_FLAGS} '${RELATIVE_SOURCE}' -o '${OUTPUT}.i' && '${PREPROC}' '${OUTPUT}.i' charmap.txt > '${OUTPUT}'"
-        DEPENDS "${SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt"
+        DEPENDS "${SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt" ${EXTRA_DEPENDS}
         IMPLICIT_DEPENDS C "${SOURCE}"
         VERBATIM)
     list(APPEND GENERATED_C "${OUTPUT}")

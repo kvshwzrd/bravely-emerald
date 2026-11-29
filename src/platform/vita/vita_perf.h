@@ -106,6 +106,9 @@ typedef enum
 
 void VitaPerf_MarkEvent(VitaPerfEvent event);
 
+// Writes the graphics driver to perf_summary.txt, with a warning for a software renderer.
+void VitaPerf_NoteGl(const char *vendor, const char *renderer, const char *glVersion);
+
 // Writes one line to perf_summary.txt with the free memory of the newlib heap and of each
 // vitaGL pool, labelled with `stage` (e.g. "after vglInit"). For one-off points, not per frame.
 void VitaPerf_LogMemory(const char *stage);

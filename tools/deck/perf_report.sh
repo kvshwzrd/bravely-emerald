@@ -75,5 +75,6 @@ awk -F, 'NR==1 {for (i=1;i<=NF;i++) c[$i]=i; if (!("post_ms" in c)) exit; next}
 
 if [ -f "$sum" ]; then
     echo "--- last summary lines ---"
-    grep -E "FRAME \(3D\)|DECK:|MEMORY|SESSION \(3D\)" "$sum" | tail -4
+    grep -E "Game version:|^\[GPU\]" "$sum"
+    grep -E "FRAME \(3D\)|PROCESS:|DECK:|MEMORY|SESSION \(3D\)" "$sum" | tail -4
 fi

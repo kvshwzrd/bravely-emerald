@@ -145,6 +145,13 @@ failures and keeps the raw startup output out of its report.
 
 On both desktop Linux and SteamOS:
 
+- **The game is very slow on a fast PC.** Open `userdata/perf_summary.txt`. The `[GPU]` line near the top names the
+  graphics driver, and `WARNING: SOFTWARE RENDERER` means the CPU is drawing the game. With NVIDIA's own driver, the
+  launcher gives the game your computer's **32-bit** NVIDIA libraries, so they must be installed on the computer
+  (Arch: `lib32-nvidia-utils`; Ubuntu: `libnvidia-gl-<driver version>:i386`; Fedora:
+  `xorg-x11-drv-nvidia-libs.i686`). `launch.out`, or the terminal you start the game from, says when they are missing.
+  After updating the builder or the clone, build again so the new launch step is copied. Not yet tried on NVIDIA hardware.
+
 - **A container exists after a failed creation attempt.** The builder stops and keeps the container.
   Inspect it with `podman inspect <name>`, or use an unused name with `--container NAME` to try again.
 - **Distrobox did not run the startup check.** Check the container with `distrobox list`.
