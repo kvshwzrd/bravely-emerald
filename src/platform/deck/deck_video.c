@@ -548,6 +548,15 @@ void DeckVideo_GetViewport(int *x, int *y, int *w, int *h)
         return;
     }
     SDL_GL_GetDrawableSize(sWindow, &winW, &winH);
+#ifdef __EMSCRIPTEN__
+    // web/iPhone: the picture is stretched over the whole screen (a phone is wider than 16:9), no bars;
+    // ?fit in the page address keeps the 16:9 bars
+    if (!EM_ASM_INT({ return /[?&]fit/.test(location.search) ? 1 : 0; }))
+    {
+        *x = 0; *y = 0; *w = winW; *h = winH;
+        return;
+    }
+#endif
     // Fit 960x544 (16:9) inside the window, centred.
     int fitW = winW;
     int fitH = (winW * DECK_LOGICAL_HEIGHT) / DECK_LOGICAL_WIDTH;

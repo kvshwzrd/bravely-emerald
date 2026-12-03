@@ -8,7 +8,7 @@ source "$H/env.sh"
 [ -f "$R/.assets_ok" ] || { echo "Run tools/fetch_assets.sh with your ROM first"; exit 1; }
 mkdir -p "$W/build" "$W/web/fs/app0"
 for d in voxel ui ui2 followers; do [ -d "$R/assets/$d" ] && cp -rT "$R/assets/$d" "$W/web/fs/app0/$d"; done
-cp "$H/index.html" "$W/web/index.html"
+sed "s/var BUILD = 'dev';/var BUILD = '$(date +%s)';/" "$H/index.html" > "$W/web/index.html"
 python3 "$H/gen.py"
 embuilder build sdl2 >/dev/null 2>&1
 cd "$W/build"

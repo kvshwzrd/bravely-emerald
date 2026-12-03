@@ -15,32 +15,41 @@
   #pad > * { position: absolute; pointer-events: auto; touch-action: none; color: rgba(255,255,255,.85);
              background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.35); box-sizing: border-box;
              display: flex; align-items: center; justify-content: center; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-  #pad > .down { background: rgba(255,255,255,.38); }
-  .rb { width: 64px; height: 64px; border-radius: 50%; }
-  .sb { width: 64px; height: 30px; border-radius: 15px; font-size: 12px; }
-  .sh { width: 92px; height: 40px; border-radius: 12px; }
-  #dpad { left: calc(24px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 156px; height: 156px; border-radius: 50%; }
-  #dpad::before, #dpad::after { content: ""; position: absolute; background: rgba(255,255,255,.22); border-radius: 6px; }
-  #dpad::before { width: 44px; height: 128px; } #dpad::after { width: 128px; height: 44px; }
-  #bA { right: calc(24px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); }
-  #bB { right: calc(98px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
-  #bX { right: calc(98px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
-  #bY { right: calc(160px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
-  #bL { left: calc(16px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); }
-  #bR { right: calc(16px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
-  #bSel { left: calc(50% - 72px); bottom: calc(10px + env(safe-area-inset-bottom)); }
-  #bSt { left: calc(50% + 8px); bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* The BDSP (NXNative shell) 2D layout, in points from the outer edge: stick and diamond centred 81 in and 82 up,
+     keys 27 radius 50 apart, L / R drops at 44 in and 108 down, Select / Start pills at the top centre. Corner
+     controls reach halfway into the side safe-area inset, as there. */
+  #pad > .down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
+  #pad { --sl: calc(env(safe-area-inset-left) / 2); --sr: calc(env(safe-area-inset-right) / 2); }
+  .key { width: 54px; height: 54px; border-radius: 50%; margin: -27px 0 0 -27px; }
+  #stick { width: 154px; height: 154px; border-radius: 50%; margin: -77px 0 0 -77px; background: rgba(255,255,255,.06);
+           left: calc(81px + var(--sl)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
+  #knob { position: absolute; width: 60px; height: 60px; border-radius: 50%; left: 47px; top: 47px; box-sizing: border-box;
+          background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38); pointer-events: none; }
+  #stick.down { background: rgba(255,255,255,.06); } #stick.down #knob { background: rgba(255,255,255,.45); }
+  #face { width: 154px; height: 154px; margin: -77px 0 0 -77px; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
+          left: calc(100% - 81px - var(--sr)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
+  #face > div { position: absolute; color: rgba(255,255,255,.6); background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38);
+                box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+  #face > div.down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
+  #fA { left: 127px; top: 77px; } #fB { left: 77px; top: 127px; } #fX { left: 77px; top: 27px; } #fY { left: 27px; top: 77px; }
+  .drop { width: 48px; height: 48px; margin: -24px 0 0 -24px; top: calc(108px + env(safe-area-inset-top)); }
+  #bL { left: calc(44px + var(--sl)); border-radius: 0 50% 50% 50%; }
+  #bR { left: calc(100% - 44px - var(--sr)); border-radius: 50% 0 50% 50%; }
+  .pill { width: 50px; height: 28px; margin: -14px 0 0 -25px; border-radius: 14px; font-size: 10px; top: calc(22px + env(safe-area-inset-top)); }
+  #bSel { left: calc(50% - 52px); } #bSt { left: calc(50% + 52px); }
 </style>
 </head>
 <body>
 <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading...</div>
 <div id="pad">
-  <div id="dpad"></div>
-  <div id="bA" class="rb" data-k="KeyZ">A</div><div id="bB" class="rb" data-k="KeyX">B</div>
-  <div id="bX" class="rb" data-k="KeyC">X</div><div id="bY" class="rb" data-k="KeyV">Y</div>
-  <div id="bL" class="sh" data-k="KeyA">L</div><div id="bR" class="sh" data-k="KeyS">R</div>
-  <div id="bSel" class="sb" data-k="Backslash">SELECT</div><div id="bSt" class="sb" data-k="Enter">START</div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="face">
+    <div id="fA" class="key" data-k="KeyZ">A</div><div id="fB" class="key" data-k="KeyX">B</div>
+    <div id="fX" class="key" data-k="KeyC">X</div><div id="fY" class="key" data-k="KeyV">Y</div>
+  </div>
+  <div id="bL" class="drop" data-k="KeyA">L</div><div id="bR" class="drop" data-k="KeyS">R</div>
+  <div id="bSel" class="pill" data-k="Backslash">SELECT</div><div id="bSt" class="pill" data-k="Enter">START</div>
 </div>
 <script>
   // Touch controls: each button sends the key the game already reads (Z = A, X = B, C = X, V = Y, ...).
@@ -67,18 +76,19 @@
     }
     var downAt = {};
     function buzz() { if (navigator.vibrate) navigator.vibrate(8); }
-    [].forEach.call(pad.querySelectorAll('[data-k]'), function (b) {
+    [].forEach.call(pad.querySelectorAll('#pad > [data-k]'), function (b) {
       var k = b.dataset.k;
       b.addEventListener('pointerdown', function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); send(k, true); buzz(); });
       function up(e) { if (!b.classList.contains('down')) return; b.classList.remove('down'); send(k, false); }
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     });
-    // D-pad: 8 directions from where the finger is, so sliding round it changes direction without lifting
-    var dpad = document.getElementById('dpad'), dirs = {};
+    // Left stick (BDSP's ring and knob): 8 directions from the tilt, measured from the ring centre
+    var dpad = document.getElementById('stick'), knob = document.getElementById('knob'), dirs = {};
     function dirsAt(e) {
       var r = dpad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      var out = [];
-      if (Math.hypot(x, y) < r.width * 0.12) return out;   // dead centre
+      var out = [], d = Math.hypot(x, y), R = r.width / 2, m = Math.min(d, R - 30) / (d || 1);
+      knob.style.transform = 'translate(' + x * m + 'px,' + y * m + 'px)';
+      if (d < R * 0.25) return out;                       // dead zone
       var a = Math.atan2(y, x) * 180 / Math.PI;           // 0 = right, 90 = down
       if (a > -67.5 && a < 67.5) out.push('ArrowRight');
       if (a > 22.5 && a < 157.5) out.push('ArrowDown');
@@ -95,8 +105,30 @@
     }
     dpad.addEventListener('pointerdown', function (e) { e.preventDefault(); dpad.setPointerCapture(e.pointerId); setDirs(e.pointerId, dirsAt(e)); buzz(); });
     dpad.addEventListener('pointermove', function (e) { if (dirs[e.pointerId]) setDirs(e.pointerId, dirsAt(e)); });
-    function dup(e) { if (dirs[e.pointerId]) { setDirs(e.pointerId, []); delete dirs[e.pointerId]; } }
+    function dup(e) { if (dirs[e.pointerId]) { setDirs(e.pointerId, []); delete dirs[e.pointerId]; knob.style.transform = ''; } }
     dpad.addEventListener('pointerup', dup); dpad.addEventListener('pointercancel', dup);
+    // Diamond: the key nearest the finger; sliding between keys switches keys (as in BDSP)
+    var face = document.getElementById('face'), faceKey = {};
+    var keys = [].slice.call(face.children);
+    function keyAt(e) {
+      var best = null, bd = 27 * 1.6;
+      keys.forEach(function (k) {
+        var r = k.getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+        if (d < bd) { bd = d; best = k; }
+      });
+      return best;
+    }
+    function setKey(id, k) {
+      var old = faceKey[id];
+      if (old === k) return;
+      if (old) { send(old.dataset.k, false); old.classList.remove('down'); }
+      if (k) { send(k.dataset.k, true); k.classList.add('down'); buzz(); }
+      faceKey[id] = k;
+    }
+    face.addEventListener('pointerdown', function (e) { e.preventDefault(); face.setPointerCapture(e.pointerId); setKey(e.pointerId, keyAt(e)); });
+    face.addEventListener('pointermove', function (e) { if (e.pointerId in faceKey) setKey(e.pointerId, keyAt(e)); });
+    function fup(e) { if (e.pointerId in faceKey) { setKey(e.pointerId, null); delete faceKey[e.pointerId]; } }
+    face.addEventListener('pointerup', fup); face.addEventListener('pointercancel', fup);
     // a connected controller hides the buttons
     window.addEventListener('gamepadconnected', function () { pad.classList.remove('on'); });
     window.addEventListener('gamepaddisconnected', function () { pad.classList.add('on'); });
@@ -107,15 +139,18 @@
     var gc = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (t, a) { a = a || {}; a.preserveDrawingBuffer = true; return gc.call(this, t, a); };
   }
+  var BUILD = 'dev';   // build.sh writes the build's time here
   var Module = {
     preRun: [function () { if (/[?&]gldbg/.test(location.search)) ENV.DECK_GL_DEBUG = '1'; }],
     canvas: document.getElementById('canvas'),
     setStatus: function (t) { var s = document.getElementById('status'); if (!s) return; s.textContent = t; if (!t) s.style.display = 'none'; },
     print: function (t) { console.log(t); },
-    printErr: function (t) { console.warn(t); }
+    printErr: function (t) { console.warn(t); },
+    // game.js, game.wasm and game.data must come from the same build: never mix a cached one with a new one
+    locateFile: function (p) { return p + '?v=' + BUILD; }
   };
   window.addEventListener('error', function (e) { var s = document.getElementById('status'); if (s) s.textContent = 'Error: ' + e.message; });
 </script>
-<script src="game.js"></script>
+<script>document.write('<script src="game.js?v=' + BUILD + '"><\/script>');</script>
 </body>
 </html>
