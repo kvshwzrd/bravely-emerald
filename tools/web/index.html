@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bravely Emerald</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
-  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ccc; font: 16px -apple-system, sans-serif; }
   /* touch controls: the layer lets touches through, only the buttons take them */
-  #pad { position: absolute; inset: 0; pointer-events: none; display: none; font: 600 15px -apple-system, sans-serif; }
+  #pad { position: fixed; inset: 0; pointer-events: none; display: none; font: 600 15px -apple-system, sans-serif; }
   #pad.on { display: block; }
   #pad > * { position: absolute; pointer-events: auto; touch-action: none; color: rgba(255,255,255,.85);
              background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.35); box-sizing: border-box;
@@ -32,10 +33,10 @@
                 box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
   #face > div.down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
   #fA { left: 127px; top: 77px; } #fB { left: 77px; top: 127px; } #fX { left: 77px; top: 27px; } #fY { left: 27px; top: 77px; }
-  .drop { width: 48px; height: 48px; margin: -24px 0 0 -24px; top: calc(108px + env(safe-area-inset-top)); }
+  .drop { width: 48px; height: 48px; margin: -24px 0 0 -24px; top: calc(36px + env(safe-area-inset-top)); }   /* L / R: high in the corners (the user asked; BDSP has ZL there) */
   #bL { left: calc(44px + var(--sl)); border-radius: 0 50% 50% 50%; }
   #bR { left: calc(100% - 44px - var(--sr)); border-radius: 50% 0 50% 50%; }
-  .pill { width: 50px; height: 28px; margin: -14px 0 0 -25px; border-radius: 14px; font-size: 10px; top: calc(22px + env(safe-area-inset-top)); }
+  .pill { width: 50px; height: 28px; margin: -14px 0 0 -25px; border-radius: 14px; font-size: 10px; top: calc(100% - 20px - env(safe-area-inset-bottom)); }   /* Select / Start: bottom centre */
   #bSel { left: calc(50% - 52px); } #bSt { left: calc(50% + 52px); }
 </style>
 </head>
