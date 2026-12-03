@@ -201,6 +201,8 @@
     var now = Date.now();
     if (now - lastTick > 2000) {
       wentAway = true;
+      var w = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.wake;
+      if (w) w.postMessage(1);   // the app takes its audio session back
       window.__audioReturned('woke after ' + Math.round((now - lastTick) / 1000) + ' s');
     }
     lastTick = now;

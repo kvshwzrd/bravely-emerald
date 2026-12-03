@@ -9,6 +9,7 @@
 //   report (Copy / Share); a three-finger long press shares the session log and the reports at any time.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <execinfo.h>
 #import <fcntl.h>
 #import <mach-o/dyld.h>
@@ -180,6 +181,10 @@ static NSString *LogTail(NSUInteger lines)
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;   // music without a first tap
     [config.userContentController addScriptMessageHandler:self name:@"save"];
     [config.userContentController addScriptMessageHandler:self name:@"log"];
+    [config.userContentController addScriptMessageHandler:self name:@"wake"];
+    // app active again: the notification also arrives where scene callbacks may not (a guest app in LiveContainer)
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(resumeAudio)
+                                                 name:UIApplicationDidBecomeActiveNotification object:nil];
     [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:[self nativeFilesScript]
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 
@@ -209,6 +214,11 @@ static NSString *LogTail(NSUInteger lines)
 // {"path": "saves/pokeemerald.sav", "data": "<base64>"} from the page: written under Documents/userdata.
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
 {
+    if ([message.name isEqualToString:@"wake"])   // the page noticed it was frozen (back from the background)
+    {
+        [self activateAudioSession:@"page woke"];
+        return;
+    }
     if ([message.name isEqualToString:@"log"])
     {
         LogLine([NSString stringWithFormat:@"page: %@", message.body]);
@@ -232,7 +242,17 @@ static NSString *LogTail(NSUInteger lines)
 // Back from the background: iOS left the page's audio context suspended (the page resumes it, see index.html).
 - (void)resumeAudio
 {
+    [self activateAudioSession:@"app active"];
     [_web evaluateJavaScript:@"window.__audioReturned && window.__audioReturned('app active')" completionHandler:nil];
+}
+
+// Back from the background iOS may not hand the audio back to the app; take it again. The category is left as it
+// is (silent mode keeps muting the game, as wanted).
+- (void)activateAudioSession:(NSString *)why
+{
+    NSError *error = nil;
+    BOOL ok = [[AVAudioSession sharedInstance] setActive:YES error:&error];
+    LogLine([NSString stringWithFormat:@"[audio] session activate (%@): %@", why, ok ? @"ok" : error.localizedDescription]);
 }
 
 // The game runs in WebKit's web content process; iOS may stop it (mostly for memory). Note it and start again.

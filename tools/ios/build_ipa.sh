@@ -23,10 +23,15 @@ cp "$W/web/index.html" "$W/web/game.js" "$W/web/game.wasm" "$W/web/game.data" "$
 winpath() { if [[ "$CLANG" == *.exe ]]; then wslpath -w "$1"; else echo "$1"; fi; }
 "$CLANG" -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -fno-objc-constant-literals -O2 -fuse-ld=lld \
     "$(winpath "$H/main.m")" -framework UIKit -framework WebKit -framework Foundation -framework CoreGraphics \
-    -o "$(winpath "$APP/BravelyEmerald")"
+    -framework AVFoundation -o "$(winpath "$APP/BravelyEmerald")"
 
+# Version: the Bravely Emerald release plus the iPhone build count, e.g. 1.0.3.1, 1.0.3.2, ... The count is kept in
+# tools/ios/build_number and goes up by one with every IPA built.
 VERSION=$(tr -d '[:space:]' < "$R/VERSION")
-sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$(date +%Y%m%d.%H%M)/" "$H/Info.plist" > "$APP/Info.plist"
+N=$(( $(cat "$H/build_number" 2>/dev/null || echo 0) + 1 ))
+echo "$N" > "$H/build_number"
+sed -e "s/@VERSION@/$VERSION.$N/" -e "s/@BUILD@/$N/" "$H/Info.plist" > "$APP/Info.plist"
+echo "version $VERSION.$N"
 printf 'APPL????' > "$APP/PkgInfo"
 
 python3 - "$R/docs/screens/title_hd2d.jpg" "$APP" "$OUT/BravelyEmerald.ipa" "$OUT/Payload" <<'PY'
