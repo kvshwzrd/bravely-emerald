@@ -166,7 +166,17 @@
     c.resume().then(function () { console.log('[audio] ' + (why || 'resume') + ': ' + from + ' -> ' + c.state); },
                     function (e) { console.log('[audio] ' + (why || 'resume') + ': ' + from + ', refused: ' + e); });
   };
+  // Back from the background: the old context can claim "running" and stay silent, so the game's audio device is
+  // reopened once (a new context), then resumed until it runs. wentAway is set when the page hides, and by the app.
+  var wentAway = false;
+  window.__wentAway = function () { wentAway = true; };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) wentAway = true; });
+  window.addEventListener('pagehide', function () { wentAway = true; });
   window.__audioReturned = function (why) {
+    if (wentAway && Module._Web_ReopenAudio) {
+      wentAway = false;
+      try { Module._Web_ReopenAudio(); } catch (e) { console.log('[audio] reopen failed: ' + e); }
+    }
     window.__resumeAudio(why);
     if (audioRetry) return;
     audioTries = 0;

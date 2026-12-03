@@ -141,6 +141,7 @@ static NSString *LogTail(NSUInteger lines)
 
 @interface GameController : UIViewController <WKScriptMessageHandler, WKNavigationDelegate>
 - (void)resumeAudio;
+- (WKWebView *)webView;
 @end
 
 @implementation GameController
@@ -221,6 +222,11 @@ static NSString *LogTail(NSUInteger lines)
     NSString *full = [UserdataDir() stringByAppendingPathComponent:rel];
     [[NSFileManager defaultManager] createDirectoryAtPath:full.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     [data writeToFile:full atomically:YES];
+}
+
+- (WKWebView *)webView
+{
+    return _web;
 }
 
 // Back from the background: iOS left the page's audio context suspended (the page resumes it, see index.html).
@@ -328,6 +334,12 @@ static NSString *LogTail(NSUInteger lines)
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.rootViewController = [GameController new];
     [self.window makeKeyAndVisible];
+}
+
+// Going to the background: the page reopens its audio when the app comes back (WebKit may not tell it).
+- (void)sceneDidEnterBackground:(UIScene *)scene
+{
+    [((GameController *)self.window.rootViewController).webView evaluateJavaScript:@"window.__wentAway && window.__wentAway()" completionHandler:nil];
 }
 
 - (void)sceneDidBecomeActive:(UIScene *)scene

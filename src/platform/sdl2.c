@@ -610,6 +610,28 @@ static inline void TickMenuAudioAndVBlank(uint64_t menuIterationStart)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+// iPhone app: after the app was in the background, WebKit's old audio context can report "running" again and
+// still play nothing. Closing the device drops that context (SDL closes it with the last device) and opening it
+// again makes a new one. Called by the page (index.html) once the app is back.
+EMSCRIPTEN_KEEPALIVE void Web_ReopenAudio(void)
+{
+    SDL_AudioSpec want;
+    if (sdlAudioDevice == 0)
+        return;   // not opened yet (main opens it): nothing to renew
+    SDL_CloseAudioDevice(sdlAudioDevice);
+    SDL_zero(want);
+    want.freq = VITA_AUDIO_RATE;
+    want.format = AUDIO_F32;
+    want.channels = 2;
+    want.samples = 512;
+    sdlAudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+    if (sdlAudioDevice != 0)
+        SDL_PauseAudioDevice(sdlAudioDevice, 0);
+    EM_ASM({ console.log('[audio] device reopened (' + $0 + '), new context: ' +
+                         (Module.SDL2 && Module.SDL2.audioContext ? Module.SDL2.audioContext.state : 'none')); }, sdlAudioDevice);
+}
+#endif
 
 int main(int argc, char **argv)
 {
