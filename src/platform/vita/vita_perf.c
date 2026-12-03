@@ -25,8 +25,14 @@ extern int32_t _newlib_heap_size_user;
 #include <SDL.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+// web: userdata/ is copied into IndexedDB every few seconds; a log that grows every frame made that copy stall the game
+#define PERF_SUMMARY_PATH "/tmp/perf_summary.txt"
+#define PERF_CSV_PATH     "/dev/null"
+#else
 #define PERF_SUMMARY_PATH VITA_DATA_DIR "perf_summary.txt"
 #define PERF_CSV_PATH     VITA_DATA_DIR "perf_frames.csv"
+#endif
 #ifdef PLATFORM_DECK
 // Extra CSV columns of the Deck build (present interval and post chain), appended at the end.
 #define PERF_CSV_DECK_COLUMNS ",present_ms,post_ms,post_gpu_ms"

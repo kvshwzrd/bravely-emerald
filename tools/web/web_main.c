@@ -114,6 +114,10 @@ __attribute__((constructor)) static void SeedSettings(void)
     struct stat st;
     mkdir("userdata", 0777);
     mkdir("userdata/saves", 0777);
+    // logs that older web builds kept in userdata/ (perf_frames.csv grew by megabytes and slowed every save copy)
+    remove("userdata/perf_frames.csv");
+    remove("userdata/perf_summary.txt");
+    remove("userdata/gl_errors.log");   // a diagnostic that otherwise grows by every launch
     if (stat("userdata/settings.txt", &st) != 0)
     {
         FILE *in = fopen("/seed/settings.txt", "rb"), *out;
