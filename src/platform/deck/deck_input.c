@@ -190,6 +190,11 @@ void VitaInput_Poll(VitaInputState *const outState)
         currentButtons |= VITA_BTN_SELECT;
     if (kb[SDL_SCANCODE_Z])
         currentButtons |= VITA_BTN_A;
+    // the pad's X and Y (some port menus use them); the web touch overlay sends these keys too
+    if (kb[SDL_SCANCODE_C])
+        currentButtons |= VITA_BTN_SQUARE;
+    if (kb[SDL_SCANCODE_V])
+        currentButtons |= VITA_BTN_TRIANGLE;
     if (kb[SDL_SCANCODE_X])
         currentButtons |= VITA_BTN_B;
     if (kb[SDL_SCANCODE_UP])

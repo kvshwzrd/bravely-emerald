@@ -9,11 +9,99 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
   #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ccc; font: 16px -apple-system, sans-serif; }
+  /* touch controls: the layer lets touches through, only the buttons take them */
+  #pad { position: absolute; inset: 0; pointer-events: none; display: none; font: 600 15px -apple-system, sans-serif; }
+  #pad.on { display: block; }
+  #pad > * { position: absolute; pointer-events: auto; touch-action: none; color: rgba(255,255,255,.85);
+             background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.35); box-sizing: border-box;
+             display: flex; align-items: center; justify-content: center; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  #pad > .down { background: rgba(255,255,255,.38); }
+  .rb { width: 64px; height: 64px; border-radius: 50%; }
+  .sb { width: 64px; height: 30px; border-radius: 15px; font-size: 12px; }
+  .sh { width: 92px; height: 40px; border-radius: 12px; }
+  #dpad { left: calc(24px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 156px; height: 156px; border-radius: 50%; }
+  #dpad::before, #dpad::after { content: ""; position: absolute; background: rgba(255,255,255,.22); border-radius: 6px; }
+  #dpad::before { width: 44px; height: 128px; } #dpad::after { width: 128px; height: 44px; }
+  #bA { right: calc(24px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); }
+  #bB { right: calc(98px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
+  #bX { right: calc(98px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
+  #bY { right: calc(160px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
+  #bL { left: calc(16px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); }
+  #bR { right: calc(16px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
+  #bSel { left: calc(50% - 72px); bottom: calc(10px + env(safe-area-inset-bottom)); }
+  #bSt { left: calc(50% + 8px); bottom: calc(10px + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body>
 <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading...</div>
+<div id="pad">
+  <div id="dpad"></div>
+  <div id="bA" class="rb" data-k="KeyZ">A</div><div id="bB" class="rb" data-k="KeyX">B</div>
+  <div id="bX" class="rb" data-k="KeyC">X</div><div id="bY" class="rb" data-k="KeyV">Y</div>
+  <div id="bL" class="sh" data-k="KeyA">L</div><div id="bR" class="sh" data-k="KeyS">R</div>
+  <div id="bSel" class="sb" data-k="Backslash">SELECT</div><div id="bSt" class="sb" data-k="Enter">START</div>
+</div>
+<script>
+  // Touch controls: each button sends the key the game already reads (Z = A, X = B, C = X, V = Y, ...).
+  (function () {
+    var pad = document.getElementById('pad');
+    if (!('ontouchstart' in window) && !/[?&]touch/.test(location.search)) return;
+    pad.classList.add('on');
+    var codes = { KeyZ: 90, KeyX: 88, KeyC: 67, KeyV: 86, KeyA: 65, KeyS: 83, Backslash: 220, Enter: 13,
+                  ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
+    var held = {};   // key -> number of fingers holding it
+    function send(code, down) {
+      var n = (held[code] || 0) + (down ? 1 : -1);
+      held[code] = Math.max(n, 0);
+      if (down ? n !== 1 : n !== 0) return;   // only the first press and the last release reach the game
+      var key = code === 'Enter' ? 'Enter' : code === 'Backslash' ? '\\' : code.replace('Key', '').toLowerCase();
+      var fire = function () {
+        if (!down && held[code]) return;      // pressed again meanwhile: stay down
+        window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
+          { code: code, key: key, keyCode: codes[code], which: codes[code], bubbles: true }));
+      };
+      // the game reads the keys once per frame: a quick tap is held for at least 70 ms so it is seen
+      if (down) { downAt[code] = performance.now(); fire(); }
+      else setTimeout(fire, Math.max(0, 70 - (performance.now() - (downAt[code] || 0))));
+    }
+    var downAt = {};
+    function buzz() { if (navigator.vibrate) navigator.vibrate(8); }
+    [].forEach.call(pad.querySelectorAll('[data-k]'), function (b) {
+      var k = b.dataset.k;
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); send(k, true); buzz(); });
+      function up(e) { if (!b.classList.contains('down')) return; b.classList.remove('down'); send(k, false); }
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    });
+    // D-pad: 8 directions from where the finger is, so sliding round it changes direction without lifting
+    var dpad = document.getElementById('dpad'), dirs = {};
+    function dirsAt(e) {
+      var r = dpad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+      var out = [];
+      if (Math.hypot(x, y) < r.width * 0.12) return out;   // dead centre
+      var a = Math.atan2(y, x) * 180 / Math.PI;           // 0 = right, 90 = down
+      if (a > -67.5 && a < 67.5) out.push('ArrowRight');
+      if (a > 22.5 && a < 157.5) out.push('ArrowDown');
+      if (a > 112.5 || a < -112.5) out.push('ArrowLeft');
+      if (a > -157.5 && a < -22.5) out.push('ArrowUp');
+      return out;
+    }
+    function setDirs(id, now) {
+      var before = dirs[id] || [];
+      before.forEach(function (k) { if (now.indexOf(k) < 0) send(k, false); });
+      now.forEach(function (k) { if (before.indexOf(k) < 0) send(k, true); });
+      dirs[id] = now;
+      dpad.classList.toggle('down', Object.keys(dirs).some(function (i) { return dirs[i].length; }));
+    }
+    dpad.addEventListener('pointerdown', function (e) { e.preventDefault(); dpad.setPointerCapture(e.pointerId); setDirs(e.pointerId, dirsAt(e)); buzz(); });
+    dpad.addEventListener('pointermove', function (e) { if (dirs[e.pointerId]) setDirs(e.pointerId, dirsAt(e)); });
+    function dup(e) { if (dirs[e.pointerId]) { setDirs(e.pointerId, []); delete dirs[e.pointerId]; } }
+    dpad.addEventListener('pointerup', dup); dpad.addEventListener('pointercancel', dup);
+    // a connected controller hides the buttons
+    window.addEventListener('gamepadconnected', function () { pad.classList.remove('on'); });
+    window.addEventListener('gamepaddisconnected', function () { pad.classList.add('on'); });
+  })();
+</script>
 <script>
   if (/[?&]pdb/.test(location.search)) { // debug: keep the last frame readable
     var gc = HTMLCanvasElement.prototype.getContext;
