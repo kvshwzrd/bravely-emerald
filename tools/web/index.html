@@ -36,7 +36,9 @@
   #bL { left: calc(44px + var(--sl)); border-radius: 0 50% 50% 50%; }
   #bR { left: calc(100% - 44px - var(--sr)); border-radius: 50% 0 50% 50%; }
   .pill { width: 50px; height: 28px; margin: -14px 0 0 -25px; border-radius: 14px; font-size: 10px; top: calc(100% - 20px - env(safe-area-inset-bottom)); }   /* Select / Start: bottom centre */
-  #bSel { left: calc(50% - 52px); } #bSt { left: calc(50% + 52px); }
+  /* Select / Start on the right edge, between R and the diamond, Start above Select */
+  #bSt, #bSel { left: calc(100% - 44px - var(--sr)); }
+  #bSt { top: calc(50% - 65px); } #bSel { top: calc(50% - 25px); }
 </style>
 </head>
 <body>
@@ -140,6 +142,12 @@
     HTMLCanvasElement.prototype.getContext = function (t, a) { a = a || {}; a.preserveDrawingBuffer = true; return gc.call(this, t, a); };
   }
   var BUILD = 'dev';   // build.sh writes the build's time here
+  // Render resolution: a phone's 3x pixel ratio makes every effect pass run over ~3 million pixels; 1.5x by default,
+  // ?dpr=N in the address to try another
+  (function () {
+    var m = /[?&]dpr=([0-9.]+)/.exec(location.search), cap = m ? parseFloat(m[1]) : 1.5, real = window.devicePixelRatio || 1;
+    Object.defineProperty(window, 'devicePixelRatio', { get: function () { return Math.min(real, cap); } });
+  })();
   var Module = {
     preRun: [function () { if (/[?&]gldbg/.test(location.search)) ENV.DECK_GL_DEBUG = '1'; }],
     canvas: document.getElementById('canvas'),
