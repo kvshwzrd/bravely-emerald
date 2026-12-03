@@ -20,18 +20,19 @@
      controls reach halfway into the side safe-area inset, as there. */
   #pad > .down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
   #pad { --sl: calc(env(safe-area-inset-left) / 2); --sr: calc(env(safe-area-inset-right) / 2); }
-  .key { width: 54px; height: 54px; border-radius: 50%; margin: -27px 0 0 -27px; }
+  .key { width: 66px; height: 66px; border-radius: 50%; margin: -33px 0 0 -33px; font-size: 18px; }
   #stick { width: 154px; height: 154px; border-radius: 50%; margin: -77px 0 0 -77px; background: rgba(255,255,255,.06);
            left: calc(81px + var(--sl)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
   #knob { position: absolute; width: 60px; height: 60px; border-radius: 50%; left: 47px; top: 47px; box-sizing: border-box;
           background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38); pointer-events: none; }
   #stick.down { background: rgba(255,255,255,.06); } #stick.down #knob { background: rgba(255,255,255,.45); }
-  #face { width: 154px; height: 154px; margin: -77px 0 0 -77px; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
-          left: calc(100% - 81px - var(--sr)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
+  #face { width: 200px; height: 160px; margin: -80px 0 0 -100px; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
+          left: calc(100% - 104px - var(--sr)); top: calc(100% - 96px - env(safe-area-inset-bottom)); }
   #face > div { position: absolute; color: rgba(255,255,255,.6); background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38);
                 box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
   #face > div.down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
-  #fA { left: 127px; top: 77px; } #fB { left: 77px; top: 127px; } #fX { left: 77px; top: 27px; } #fY { left: 27px; top: 77px; }
+  /* A and B only, GBA style: A up and to the right, B down and to the left, 84 apart (an 18 px gap) */
+  #fA { left: 136px; top: 58px; } #fB { left: 64px; top: 102px; }
   .drop { width: 52px; height: 52px; margin: -26px 0 0 -26px; top: calc(40px + env(safe-area-inset-top)); }   /* L / R where BDSP has ZL / ZR: 44 in, 40 down, radius 26 */
   #bL { left: calc(44px + var(--sl)); border-radius: 0 50% 50% 50%; }
   #bR { left: calc(100% - 44px - var(--sr)); border-radius: 50% 0 50% 50%; }
@@ -48,7 +49,6 @@
   <div id="stick"><div id="knob"></div></div>
   <div id="face">
     <div id="fA" class="key" data-k="KeyZ">A</div><div id="fB" class="key" data-k="KeyX">B</div>
-    <div id="fX" class="key" data-k="KeyC">X</div><div id="fY" class="key" data-k="KeyV">Y</div>
   </div>
   <div id="bL" class="drop" data-k="KeyA">L</div><div id="bR" class="drop" data-k="KeyS">R</div>
   <div id="bSel" class="pill" data-k="Backslash">SELECT</div><div id="bSt" class="pill" data-k="Enter">START</div>
@@ -113,7 +113,7 @@
     var face = document.getElementById('face'), faceKey = {};
     var keys = [].slice.call(face.children);
     function keyAt(e) {
-      var best = null, bd = 27 * 1.6;
+      var best = null, bd = 33 * 1.5;
       keys.forEach(function (k) {
         var r = k.getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
         if (d < bd) { bd = d; best = k; }
@@ -142,6 +142,16 @@
     HTMLCanvasElement.prototype.getContext = function (t, a) { a = a || {}; a.preserveDrawingBuffer = true; return gc.call(this, t, a); };
   }
   var BUILD = 'dev';   // build.sh writes the build's time here
+  // Sound: iOS suspends (or "interrupts") the audio context when the app goes to the background and does not
+  // restart it; it is resumed when the page shows again, on any touch, and when the app says it is active again.
+  window.__resumeAudio = function () {
+    var c = Module.SDL2 && Module.SDL2.audioContext;
+    if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(function () {});
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__resumeAudio(); });
+  window.addEventListener('pageshow', function () { window.__resumeAudio(); });
+  window.addEventListener('focus', function () { window.__resumeAudio(); });
+  document.addEventListener('pointerdown', function () { window.__resumeAudio(); }, true);
   // In the iPhone app: errors, warnings and the first info lines go to the app's session log (crash reports)
   (function () {
     var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.log, infos = 0;

@@ -140,6 +140,7 @@ static NSString *LogTail(NSUInteger lines)
 @end
 
 @interface GameController : UIViewController <WKScriptMessageHandler, WKNavigationDelegate>
+- (void)resumeAudio;
 @end
 
 @implementation GameController
@@ -220,6 +221,12 @@ static NSString *LogTail(NSUInteger lines)
     NSString *full = [UserdataDir() stringByAppendingPathComponent:rel];
     [[NSFileManager defaultManager] createDirectoryAtPath:full.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     [data writeToFile:full atomically:YES];
+}
+
+// Back from the background: iOS left the page's audio context suspended (the page resumes it, see index.html).
+- (void)resumeAudio
+{
+    [_web evaluateJavaScript:@"window.__resumeAudio && window.__resumeAudio()" completionHandler:nil];
 }
 
 // The game runs in WebKit's web content process; iOS may stop it (mostly for memory). Note it and start again.
@@ -321,6 +328,15 @@ static NSString *LogTail(NSUInteger lines)
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.rootViewController = [GameController new];
     [self.window makeKeyAndVisible];
+}
+
+- (void)sceneDidBecomeActive:(UIScene *)scene
+{
+    [(GameController *)self.window.rootViewController resumeAudio];
+    // once more a moment later: the audio session is not always free again at the very moment of activation
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [(GameController *)self.window.rootViewController resumeAudio];
+    });
 }
 @end
 
