@@ -54,9 +54,7 @@ void Web_FrameWait(void)
 {
     double now;
     // swap interval 2 is the game's 30 FPS mode: two game steps per shown frame
-    // the frame clock jitters by a millisecond or two: 4 ms of slack keeps a 29.9 ms tick from slipping a whole frame
-    // (60 or 120 Hz screens alike: 60 FPS needs 12.7 ms, the 30 FPS mode 29.3 ms)
-    const double minMs = (SDL_GL_GetSwapInterval() >= 2 ? 2 : 1) * (1000.0 / 60.0) - 4.0;
+    const double minMs = SDL_GL_GetSwapInterval() >= 2 ? 30.0 : 14.0;
     do
     {
         web_raf();
