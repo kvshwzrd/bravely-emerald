@@ -168,14 +168,16 @@
   };
   // Back from the background: the old context can claim "running" and stay silent, so the game's audio device is
   // reopened once (a new context), then resumed until it runs. wentAway is set when the page hides, and by the app.
-  var wentAway = false;
+  var wentAway = false, reopenOnTap = false;
   window.__wentAway = function () { wentAway = true; };
   document.addEventListener('visibilitychange', function () { if (document.hidden) wentAway = true; });
   window.addEventListener('pagehide', function () { wentAway = true; });
   window.__audioReturned = function (why) {
     if (wentAway && Module._Web_ReopenAudio) {
       wentAway = false;
+      reopenOnTap = true;   // and once more on the first tap: iOS starts audio more willingly inside a gesture
       try { Module._Web_ReopenAudio(); } catch (e) { console.log('[audio] reopen failed: ' + e); }
+      audioProbe('after return');
     }
     window.__resumeAudio(why);
     if (audioRetry) return;
@@ -192,7 +194,28 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__audioReturned('visible'); });
   window.addEventListener('pageshow', function () { window.__audioReturned('pageshow'); });
   window.addEventListener('focus', function () { window.__audioReturned('focus'); });
-  ['touchend', 'click'].forEach(function (t) { document.addEventListener(t, function () { window.__resumeAudio(t); }, true); });
+  ['touchend', 'click'].forEach(function (t) {
+    document.addEventListener(t, function () {
+      if (reopenOnTap && Module._Web_ReopenAudio) {
+        reopenOnTap = false;
+        try { Module._Web_ReopenAudio(); } catch (e) { console.log('[audio] reopen failed: ' + e); }
+        audioProbe('after tap');
+      }
+      window.__resumeAudio(t);
+    }, true);
+  });
+  // Diagnosis: is the audio clock moving, and is the game's sound queue draining? Logged 1 s and 3 s after.
+  function audioProbe(when) {
+    var c0 = Module.SDL2 && Module.SDL2.audioContext, t0 = c0 ? c0.currentTime : -1;
+    [1000, 3000].forEach(function (ms) {
+      setTimeout(function () {
+        var c = Module.SDL2 && Module.SDL2.audioContext;
+        console.log('[audio] ' + when + ' +' + ms / 1000 + ' s: context ' + (c ? c.state : 'none') + (c === c0 ? '' : ' (another one)') +
+                    ', clock moved ' + (c ? (c.currentTime - t0).toFixed(2) : '-') + ' s, queued ' +
+                    (Module._Web_AudioQueued ? Module._Web_AudioQueued() : '?') + ' bytes (cap 38400)');
+      }, ms);
+    });
+  }
   // Inside LiveContainer the app's background / foreground notices may never reach the page, so the page also
   // notices for itself: its own timer stops while the app is frozen in the background, and a jump of more than
   // 2 s means it was away.

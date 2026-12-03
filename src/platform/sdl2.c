@@ -614,6 +614,12 @@ static inline void TickMenuAudioAndVBlank(uint64_t menuIterationStart)
 // iPhone app: after the app was in the background, WebKit's old audio context can report "running" again and
 // still play nothing. Closing the device drops that context (SDL closes it with the last device) and opening it
 // again makes a new one. Called by the page (index.html) once the app is back.
+// Bytes waiting in the device queue (for the [audio] log: stuck at the cap means nothing drains the queue).
+EMSCRIPTEN_KEEPALIVE int Web_AudioQueued(void)
+{
+    return sdlAudioDevice != 0 ? (int)SDL_GetQueuedAudioSize(sdlAudioDevice) : -1;
+}
+
 EMSCRIPTEN_KEEPALIVE void Web_ReopenAudio(void)
 {
     SDL_AudioSpec want;
