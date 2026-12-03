@@ -155,15 +155,34 @@
   }
   var BUILD = 'dev';   // build.sh writes the build's time here
   // Sound: iOS suspends (or "interrupts") the audio context when the app goes to the background and does not
-  // restart it; it is resumed when the page shows again, on any touch, and when the app says it is active again.
-  window.__resumeAudio = function () {
+  // restart it. Right after the app comes back iOS often still holds the audio and refuses a resume, so on return
+  // it is retried every half second for 10 s until the context runs; a finished tap (touchend / click, which iOS
+  // counts as a gesture) tries too. Each result goes to the console (in the app: the session log).
+  var audioRetry = null, audioTries = 0;
+  window.__resumeAudio = function (why) {
     var c = Module.SDL2 && Module.SDL2.audioContext;
-    if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(function () {});
+    if (!c || c.state === 'running' || c.state === 'closed') return;
+    var from = c.state;
+    c.resume().then(function () { console.log('[audio] ' + (why || 'resume') + ': ' + from + ' -> ' + c.state); },
+                    function (e) { console.log('[audio] ' + (why || 'resume') + ': ' + from + ', refused: ' + e); });
   };
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__resumeAudio(); });
-  window.addEventListener('pageshow', function () { window.__resumeAudio(); });
-  window.addEventListener('focus', function () { window.__resumeAudio(); });
-  document.addEventListener('pointerdown', function () { window.__resumeAudio(); }, true);
+  window.__audioReturned = function (why) {
+    window.__resumeAudio(why);
+    if (audioRetry) return;
+    audioTries = 0;
+    audioRetry = setInterval(function () {
+      var c = Module.SDL2 && Module.SDL2.audioContext;
+      if (!c || c.state === 'running' || ++audioTries > 20) {
+        console.log('[audio] after return: ' + (c ? c.state : 'no context') + ' (' + audioTries + ' tries)');
+        clearInterval(audioRetry); audioRetry = null; return;
+      }
+      window.__resumeAudio('retry');
+    }, 500);
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__audioReturned('visible'); });
+  window.addEventListener('pageshow', function () { window.__audioReturned('pageshow'); });
+  window.addEventListener('focus', function () { window.__audioReturned('focus'); });
+  ['touchend', 'click'].forEach(function (t) { document.addEventListener(t, function () { window.__resumeAudio(t); }, true); });
   // In the iPhone app: errors, warnings and the first info lines go to the app's session log (crash reports)
   (function () {
     var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.log, infos = 0;
@@ -173,7 +192,7 @@
     };
     ['log', 'warn', 'error'].forEach(function (k) {
       var orig = console[k];
-      console[k] = function () { if (k !== 'log' || ++infos <= 300) send(k, arguments); orig.apply(console, arguments); };
+      console[k] = function () { if (k !== 'log' || ++infos <= 300 || String(arguments[0]).indexOf('[audio]') === 0) send(k, arguments); orig.apply(console, arguments); };
     });
     window.addEventListener('error', function (e) { send('uncaught', [e.message + ' at ' + e.filename + ':' + e.lineno, e.error]); });
     window.addEventListener('unhandledrejection', function (e) { send('rejection', [e.reason]); });

@@ -226,7 +226,7 @@ static NSString *LogTail(NSUInteger lines)
 // Back from the background: iOS left the page's audio context suspended (the page resumes it, see index.html).
 - (void)resumeAudio
 {
-    [_web evaluateJavaScript:@"window.__resumeAudio && window.__resumeAudio()" completionHandler:nil];
+    [_web evaluateJavaScript:@"window.__audioReturned && window.__audioReturned('app active')" completionHandler:nil];
 }
 
 // The game runs in WebKit's web content process; iOS may stop it (mostly for memory). Note it and start again.
