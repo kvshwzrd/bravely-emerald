@@ -193,6 +193,18 @@
   window.addEventListener('pageshow', function () { window.__audioReturned('pageshow'); });
   window.addEventListener('focus', function () { window.__audioReturned('focus'); });
   ['touchend', 'click'].forEach(function (t) { document.addEventListener(t, function () { window.__resumeAudio(t); }, true); });
+  // Inside LiveContainer the app's background / foreground notices may never reach the page, so the page also
+  // notices for itself: its own timer stops while the app is frozen in the background, and a jump of more than
+  // 2 s means it was away.
+  var lastTick = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    if (now - lastTick > 2000) {
+      wentAway = true;
+      window.__audioReturned('woke after ' + Math.round((now - lastTick) / 1000) + ' s');
+    }
+    lastTick = now;
+  }, 500);
   // In the iPhone app: errors, warnings and the first info lines go to the app's session log (crash reports)
   (function () {
     var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.log, infos = 0;
