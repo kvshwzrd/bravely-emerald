@@ -12,20 +12,24 @@
   /* touch controls: the layer lets touches through, only the buttons take them */
   #pad { position: absolute; inset: 0; pointer-events: none; display: none; font: 600 15px -apple-system, sans-serif; }
   #pad.on { display: block; }
-  #pad > * { position: absolute; pointer-events: auto; touch-action: none; color: rgba(255,255,255,.85);
-             background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.35); box-sizing: border-box;
-             display: flex; align-items: center; justify-content: center; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  /* BDSP's colours (DmGamepad.m): fill white 14 %, pressed 45 %, outline 38 % at 1.5 px, label 60 % (pressed: black
+     70 %), no blur behind the controls */
+  #pad > * { position: absolute; pointer-events: auto; touch-action: none; color: rgba(255,255,255,.6);
+             background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38); box-sizing: border-box;
+             display: flex; align-items: center; justify-content: center; }
   /* The BDSP (NXNative shell) 2D layout, in points from the outer edge: stick and diamond centred 81 in and 82 up,
      keys 27 radius 50 apart, L / R drops at 44 in and 108 down, Select / Start pills at the top centre. Corner
      controls reach halfway into the side safe-area inset, as there. */
   #pad > .down { background: rgba(255,255,255,.45); color: rgba(0,0,0,.7); }
   #pad { --sl: calc(env(safe-area-inset-left) / 2); --sr: calc(env(safe-area-inset-right) / 2); }
   .key { width: 66px; height: 66px; border-radius: 50%; margin: -33px 0 0 -33px; font-size: 18px; }
-  #stick { width: 154px; height: 154px; border-radius: 50%; margin: -77px 0 0 -77px; background: rgba(255,255,255,.06);
-           left: calc(81px + var(--sl)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
-  #knob { position: absolute; width: 60px; height: 60px; border-radius: 50%; left: 47px; top: 47px; box-sizing: border-box;
-          background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38); pointer-events: none; }
-  #stick.down { background: rgba(255,255,255,.06); } #stick.down #knob { background: rgba(255,255,255,.45); }
+  /* D-pad: BDSP's (its 3D layout): arms reach 48 from the centre, 17 half-width; the touch area is 1.3 times that.
+     Placed where the stick was, 81 in and 82 up. The pressed arms light up. */
+  #dpad { width: 124px; height: 124px; margin: -62px 0 0 -62px; background: none; border: 0;
+          left: calc(81px + var(--sl)); top: calc(100% - 82px - env(safe-area-inset-bottom)); }
+  #dpad svg { width: 96px; height: 96px; overflow: visible; pointer-events: none; }
+  #dpad path { fill: rgba(255,255,255,.14); stroke: rgba(255,255,255,.38); stroke-width: 1.5; stroke-linejoin: round; }
+  #dpad rect { fill: transparent; } #dpad rect.on { fill: rgba(255,255,255,.45); }
   #face { width: 200px; height: 160px; margin: -80px 0 0 -100px; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
           left: calc(100% - 104px - var(--sr)); top: calc(100% - 96px - env(safe-area-inset-bottom)); }
   #face > div { position: absolute; color: rgba(255,255,255,.6); background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.38);
@@ -46,7 +50,11 @@
 <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading...</div>
 <div id="pad">
-  <div id="stick"><div id="knob"></div></div>
+  <div id="dpad"><svg viewBox="0 0 96 96">
+    <path d="M31 0H65V31H96V65H65V96H31V65H0V31H31Z"/>
+    <rect id="dUp" x="31" y="0" width="34" height="31"/><rect id="dDown" x="31" y="65" width="34" height="31"/>
+    <rect id="dLeft" x="0" y="31" width="31" height="34"/><rect id="dRight" x="65" y="31" width="31" height="34"/>
+  </svg></div>
   <div id="face">
     <div id="fA" class="key" data-k="KeyZ">A</div><div id="fB" class="key" data-k="KeyX">B</div>
   </div>
@@ -77,20 +85,21 @@
       else setTimeout(fire, Math.max(0, 70 - (performance.now() - (downAt[code] || 0))));
     }
     var downAt = {};
+    function capture(el, e) { try { el.setPointerCapture(e.pointerId); } catch (x) {} }   // never lose a press over it
     function buzz() { if (navigator.vibrate) navigator.vibrate(8); }
     [].forEach.call(pad.querySelectorAll('#pad > [data-k]'), function (b) {
       var k = b.dataset.k;
-      b.addEventListener('pointerdown', function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); send(k, true); buzz(); });
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); capture(b, e); b.classList.add('down'); send(k, true); buzz(); });
       function up(e) { if (!b.classList.contains('down')) return; b.classList.remove('down'); send(k, false); }
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     });
-    // Left stick (BDSP's ring and knob): 8 directions from the tilt, measured from the ring centre
-    var dpad = document.getElementById('stick'), knob = document.getElementById('knob'), dirs = {};
+    // D-pad: 8 directions from where the finger is, measured from the centre; rolling the thumb changes direction
+    var dpad = document.getElementById('dpad'), dirs = {};
+    var arms = { ArrowUp: 'dUp', ArrowDown: 'dDown', ArrowLeft: 'dLeft', ArrowRight: 'dRight' };
     function dirsAt(e) {
       var r = dpad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      var out = [], d = Math.hypot(x, y), R = r.width / 2, m = Math.min(d, R - 30) / (d || 1);
-      knob.style.transform = 'translate(' + x * m + 'px,' + y * m + 'px)';
-      if (d < R * 0.25) return out;                       // dead zone
+      var out = [], d = Math.hypot(x, y);
+      if (d < 10) return out;                             // dead centre (the arms are 17 wide each side)
       var a = Math.atan2(y, x) * 180 / Math.PI;           // 0 = right, 90 = down
       if (a > -67.5 && a < 67.5) out.push('ArrowRight');
       if (a > 22.5 && a < 157.5) out.push('ArrowDown');
@@ -103,11 +112,14 @@
       before.forEach(function (k) { if (now.indexOf(k) < 0) send(k, false); });
       now.forEach(function (k) { if (before.indexOf(k) < 0) send(k, true); });
       dirs[id] = now;
-      dpad.classList.toggle('down', Object.keys(dirs).some(function (i) { return dirs[i].length; }));
+      // light the arms that are held (by any finger)
+      Object.keys(arms).forEach(function (k) {
+        document.getElementById(arms[k]).classList.toggle('on', Object.keys(dirs).some(function (i) { return dirs[i].indexOf(k) >= 0; }));
+      });
     }
-    dpad.addEventListener('pointerdown', function (e) { e.preventDefault(); dpad.setPointerCapture(e.pointerId); setDirs(e.pointerId, dirsAt(e)); buzz(); });
+    dpad.addEventListener('pointerdown', function (e) { e.preventDefault(); capture(dpad, e); setDirs(e.pointerId, dirsAt(e)); buzz(); });
     dpad.addEventListener('pointermove', function (e) { if (dirs[e.pointerId]) setDirs(e.pointerId, dirsAt(e)); });
-    function dup(e) { if (dirs[e.pointerId]) { setDirs(e.pointerId, []); delete dirs[e.pointerId]; knob.style.transform = ''; } }
+    function dup(e) { if (dirs[e.pointerId]) { setDirs(e.pointerId, []); delete dirs[e.pointerId]; } }
     dpad.addEventListener('pointerup', dup); dpad.addEventListener('pointercancel', dup);
     // Diamond: the key nearest the finger; sliding between keys switches keys (as in BDSP)
     var face = document.getElementById('face'), faceKey = {};
@@ -127,7 +139,7 @@
       if (k) { send(k.dataset.k, true); k.classList.add('down'); buzz(); }
       faceKey[id] = k;
     }
-    face.addEventListener('pointerdown', function (e) { e.preventDefault(); face.setPointerCapture(e.pointerId); setKey(e.pointerId, keyAt(e)); });
+    face.addEventListener('pointerdown', function (e) { e.preventDefault(); capture(face, e); setKey(e.pointerId, keyAt(e)); });
     face.addEventListener('pointermove', function (e) { if (e.pointerId in faceKey) setKey(e.pointerId, keyAt(e)); });
     function fup(e) { if (e.pointerId in faceKey) { setKey(e.pointerId, null); delete faceKey[e.pointerId]; } }
     face.addEventListener('pointerup', fup); face.addEventListener('pointercancel', fup);
