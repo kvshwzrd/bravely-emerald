@@ -1407,7 +1407,7 @@ void DeckPost_Run(const DeckPostFrame *in)
     {
         const int tl = doTilt ? cfg.tiltLvl : 0;
         DeckGl_Set4f(sCTilt, doTilt ? 1.0f : 0.0f, in->focusDist, kTiltRadius[tl] * (scene ? kSceneTiltRadius : 1.0f), kTiltTaps[tl]);
-        DeckGl_Set2f(sCTiltB, scene ? kSceneBandA : 0.06f, scene ? kSceneBandB : 0.40f);
+        DeckGl_Set2f(sCTiltB, scene ? kSceneBandA : 0.12f, scene ? kSceneBandB : 0.60f);
         DeckGl_Set2f(sCZ, in->zNear, in->zFar);
     }
     DeckGl_Set1f(sCBloomAmt, doBloom ? in->bloom * bloomGain * keep : 0.0f);

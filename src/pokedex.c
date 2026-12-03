@@ -38,6 +38,7 @@ enum
     PAGE_UNK,
     PAGE_AREA,
     PAGE_CRY,
+#undef PAGE_SIZE
     PAGE_SIZE
 };
 

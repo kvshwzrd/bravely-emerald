@@ -7,6 +7,7 @@
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
+#include <emscripten.h>
 #ifdef PLATFORM_WINDOWS
 #include <direct.h>
 #endif
@@ -51,6 +52,19 @@ static int32_t sFrameTextureIndex;
 #include "platform/dma.h"
 #include "platform/framedraw.h"
 #include "platform/voxel_snapshot.h"
+#ifdef __EMSCRIPTEN__
+SDL_Thread *WebGame_Start(int (*fn)(void *));
+int WebGame_Step(void);
+void WebGame_Yield(void);
+void Web_Reload(void);
+int WebGame_StepTimed(void);
+void Web_LoopTick(void);
+#define SDL_CreateSemaphore(n) ((SDL_sem *)1) /* SDL without threads returns NULL; the loop checks it */
+#define SDL_SemWaitTimeout(s, ms) WebGame_StepTimed()
+#define SDL_SemTryWait(s) (-1)
+#define SDL_SemPost(s) ((void)0)
+#define SDL_CreateThreadWithStackSize(fn, name, size, data) WebGame_Start(fn)
+#endif
 
 
 #ifdef PLATFORM_VITA
@@ -586,7 +600,11 @@ static inline void TickMenuAudioAndVBlank(uint64_t menuIterationStart)
     const uint64_t freq = SDL_GetPerformanceFrequency();
     const uint64_t elapsedTicks = SDL_GetPerformanceCounter() - menuIterationStart;
     const double elapsedUs = ((double)elapsedTicks * 1000000.0) / (double)freq;
+#ifndef __EMSCRIPTEN__ /* paced by the frame wait in DeckVideo_Swap */
     if (elapsedUs < 16500.0)
+#else
+    if (0)
+#endif
     {
         VitaPlatform_DelayMicroseconds((uint32_t)(16666.0 - elapsedUs));
     }
@@ -718,6 +736,9 @@ int main(int argc, char **argv)
 
     while (isRunning)
     {
+#ifdef __EMSCRIPTEN__
+        Web_LoopTick();
+#endif
         ProcessEvents();
 
         {
@@ -832,6 +853,10 @@ int main(int argc, char **argv)
             lastGameTime = curGameTime;
 
             accumulator += deltaTime;
+#ifdef __EMSCRIPTEN__
+            if (accumulator < dt)
+                accumulator = dt; // paced by requestAnimationFrame in DeckVideo_Swap
+#endif
 
             // Sleep Core 0 cleanly in kernel wait state until the next 60 Hz tick is due (eliminates 97% spin-wait)
             if (accumulator < dt)
@@ -1415,8 +1440,10 @@ int32_t DoMain(void *data)
     VitaPlatform_PinCurrentThread("AgbMain", 1);
 #endif
     // SoftReset() comes back here from wherever the game called it, and the game starts over.
+#ifndef __EMSCRIPTEN__
     setjmp(sGameResetJump);
     sGameResetJumpValid = true;
+#endif
     AgbMain();
     return 0;
 }
@@ -1464,6 +1491,9 @@ void VBlankIntrWait(void)
 
     // 5. Autonomous Cadence Governance (Deterministic 60.00 Hz Master Clock with Fractional Audio Drift Skew)
     const double waitStart = PerfNowMs();
+#ifdef __EMSCRIPTEN__
+    WebGame_Yield();
+#else
     if (sFastForward || speedUp)
     {
         static uint64_t sLastFastTick = 0;
@@ -1525,6 +1555,7 @@ void VBlankIntrWait(void)
         }
         sLastNormalTick = SDL_GetPerformanceCounter();
     }
+#endif
 
     const double waitMs = PerfNowMs() - waitStart;
     VitaPerf_Core1WaitDone(waitMs);
@@ -1644,6 +1675,12 @@ void Platform_SetAlarm(u8 *alarmData)
 
 void SoftReset(u32 resetFlags)
 {
+#ifdef __EMSCRIPTEN__
+    CloseSaveFile();
+    Web_Reload();
+    for (;;)
+        WebGame_Yield();
+#endif
     // Power cycle: all game memory back to its boot state, the save file (which the port menu
     // may have switched) read again, and the game thread restarted. Runs on the game thread;
     // the main thread doesn't touch game memory until the game waits for VBlank again.

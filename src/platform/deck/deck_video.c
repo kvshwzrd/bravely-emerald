@@ -1,4 +1,5 @@
 #include "deck_video.h"
+#include <emscripten.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -260,6 +261,11 @@ void DeckVideo_RequestApply(void)
 
 static void WindowedSize(int w, int h, int *outW, int *outH)
 {
+#ifdef __EMSCRIPTEN__
+    *outW = EM_ASM_INT({ return window.innerWidth; });
+    *outH = EM_ASM_INT({ return window.innerHeight; });
+    return;
+#endif
     SDL_Rect usable;
 
     if (w == 0)
@@ -380,6 +386,9 @@ bool DeckVideo_Init(SDL_Window **outWindow)
         const char *env = getenv("DECK_FULLSCREEN");
         if (env != NULL && env[0] != '\0')
             sEnvFs = strcmp(env, "0") != 0;
+#ifdef __EMSCRIPTEN__
+        sEnvFs = 0;
+#endif
     }
     SDL_InitSubSystem(SDL_INIT_VIDEO);
     BuildResolutionList();
@@ -396,7 +405,7 @@ bool DeckVideo_Init(SDL_Window **outWindow)
     else
     {
         // windowed, or a chosen fullscreen mode: made windowed first, ApplyVideo switches after the context exists
-        windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+        windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
         WindowedSize(startW, startH, &windowW, &windowH);
     }
     sWindow = SDL_CreateWindow("Pokemon Emerald", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -412,6 +421,9 @@ bool DeckVideo_Init(SDL_Window **outWindow)
         fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError());
         return false;
     }
+#ifdef __EMSCRIPTEN__
+    { void Web_GlInit(void); Web_GlInit(); }
+#endif
 #ifdef PLATFORM_WINDOWS
     {
         // opengl32.dll exports GL 1.1 only: load buffers, framebuffers, programs by name
@@ -461,6 +473,10 @@ void DeckVideo_Swap(void)
         DeckShot_Frame(shotW, shotH);
     }
     SDL_GL_SwapWindow(sWindow);
+#ifdef __EMSCRIPTEN__
+    { void Web_FrameWait(void); Web_FrameWait(); }
+#endif
+#ifndef __EMSCRIPTEN__
     // Black letterbox bars: the game clears with its own colour, but only inside the scissor
     // rect set by DeckGlViewport, so the bars keep what is cleared here.
     int winW, winH;
@@ -475,6 +491,7 @@ void DeckVideo_Swap(void)
     glClear(GL_COLOR_BUFFER_BIT);
     glClearColor(cc[0], cc[1], cc[2], cc[3]);
     glViewport(vp[0], vp[1], vp[2], vp[3]);
+#endif
 }
 
 SDL_Window *DeckVideo_GetWindow(void)

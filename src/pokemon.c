@@ -3775,7 +3775,7 @@ u32 GetMonData3(struct Pokemon *mon, s32 field, u8 *data)
 // ways); the types differ on purpose.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattribute-alias"
-u32 GetMonData2(struct Pokemon *mon, s32 field) __attribute__((alias("GetMonData3")));
+u32 GetMonData2(struct Pokemon *mon, s32 field) { return GetMonData3(mon, field, NULL); }
 #pragma GCC diagnostic pop
 
 /* GameFreak called GetBoxMonData with either 2 or 3 arguments, for type
@@ -4142,7 +4142,7 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
 // ways); the types differ on purpose.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattribute-alias"
-u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field) __attribute__((alias("GetBoxMonData3")));
+u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field) { return GetBoxMonData3(boxMon, field, NULL); }
 #pragma GCC diagnostic pop
 
 #define SET8(lhs) (lhs) = *data

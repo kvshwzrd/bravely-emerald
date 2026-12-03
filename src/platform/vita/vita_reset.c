@@ -3,6 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vita_reset.h"
+#ifdef __EMSCRIPTEN__
+void VitaReset_TakeBootSnapshot(void) {}
+bool VitaReset_RestoreBootSnapshot(void) { return false; }
+#else
 
 #ifdef _WIN32
 // PE has no __start_/__stop_ symbols for custom sections: find "gamedata" and "gamebss" (renamed
@@ -69,3 +73,4 @@ bool VitaReset_RestoreBootSnapshot(void)
     memcpy(__start_gamebss, sBootSnapshot + DataSize(), BssSize());
     return true;
 }
+#endif /* web */

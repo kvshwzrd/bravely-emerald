@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Bravely Emerald</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ccc; font: 16px -apple-system, sans-serif; }
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+<div id="status">Loading...</div>
+<script>
+  if (/[?&]pdb/.test(location.search)) { // debug: keep the last frame readable
+    var gc = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t, a) { a = a || {}; a.preserveDrawingBuffer = true; return gc.call(this, t, a); };
+  }
+  var Module = {
+    preRun: [function () { if (/[?&]gldbg/.test(location.search)) ENV.DECK_GL_DEBUG = '1'; }],
+    canvas: document.getElementById('canvas'),
+    setStatus: function (t) { var s = document.getElementById('status'); if (!s) return; s.textContent = t; if (!t) s.style.display = 'none'; },
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); }
+  };
+  window.addEventListener('error', function (e) { var s = document.getElementById('status'); if (s) s.textContent = 'Error: ' + e.message; });
+</script>
+<script src="game.js"></script>
+</body>
+</html>

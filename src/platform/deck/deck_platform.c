@@ -15,6 +15,9 @@
 #include <pthread.h>
 #endif
 #include <SDL2/SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "vita_platform.h"
 #include "vita_perf.h"
@@ -204,7 +207,9 @@ void VitaPlatform_DelayMicroseconds(const uint32_t microseconds)
     {
         return;
     }
-#ifdef _WIN32
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(microseconds / 1000U);
+#elif defined(_WIN32)
     // Sleep() has 1 ms granularity (SDL asks the system for a 1 ms timer): sleep the whole
     // milliseconds that leave a margin, spin on the performance counter for the rest.
     const uint64_t freq = SDL_GetPerformanceFrequency();

@@ -1,4 +1,5 @@
 #include "global.h"
+void FreezeObjectEvents(void);
 #include "platform/ui.h"
 #include "platform/vita_extras.h"
 #include "malloc.h"
