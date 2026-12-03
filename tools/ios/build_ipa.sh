@@ -22,7 +22,7 @@ cp "$W/web/index.html" "$W/web/game.js" "$W/web/game.wasm" "$W/web/game.data" "$
 # a Windows clang.exe needs Windows paths
 winpath() { if [[ "$CLANG" == *.exe ]]; then wslpath -w "$1"; else echo "$1"; fi; }
 "$CLANG" -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -fno-objc-constant-literals -O2 -fuse-ld=lld \
-    "$(winpath "$H/main.m")" -framework UIKit -framework WebKit -framework Foundation \
+    "$(winpath "$H/main.m")" -framework UIKit -framework WebKit -framework Foundation -framework CoreGraphics \
     -o "$(winpath "$APP/BravelyEmerald")"
 
 VERSION=$(tr -d '[:space:]' < "$R/VERSION")

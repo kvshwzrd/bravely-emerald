@@ -142,6 +142,20 @@
     HTMLCanvasElement.prototype.getContext = function (t, a) { a = a || {}; a.preserveDrawingBuffer = true; return gc.call(this, t, a); };
   }
   var BUILD = 'dev';   // build.sh writes the build's time here
+  // In the iPhone app: errors, warnings and the first info lines go to the app's session log (crash reports)
+  (function () {
+    var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.log, infos = 0;
+    if (!h) return;
+    var send = function (kind, args) {
+      try { h.postMessage(kind + ': ' + [].map.call(args, function (a) { return a && a.stack ? a.stack : String(a); }).join(' ').slice(0, 2000)); } catch (e) {}
+    };
+    ['log', 'warn', 'error'].forEach(function (k) {
+      var orig = console[k];
+      console[k] = function () { if (k !== 'log' || ++infos <= 300) send(k, arguments); orig.apply(console, arguments); };
+    });
+    window.addEventListener('error', function (e) { send('uncaught', [e.message + ' at ' + e.filename + ':' + e.lineno, e.error]); });
+    window.addEventListener('unhandledrejection', function (e) { send('rejection', [e.reason]); });
+  })();
   // Render resolution: a phone's 3x pixel ratio makes every effect pass run over ~3 million pixels; 1.5x by default,
   // ?dpr=N in the address to try another
   (function () {

@@ -3,13 +3,108 @@
 //   with the right types and no web server.
 // - Saves and settings are mirrored to Documents/userdata (shown in the Files app): the page posts them to
 //   the "save" handler, and on launch they are handed back to the page before it starts (window.__nativeFiles).
+// - Crash reports, for a phone where the system's crash logs are out of reach (LiveContainer): the app's own
+//   crashes (exceptions and signals) are written to Documents/last-crash.txt as they happen, and a killed web
+//   content process (the game runs there) is noted with the end of the session log. The next launch offers the
+//   report (Copy / Share); a three-finger long press shares the session log and the reports at any time.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import <execinfo.h>
+#import <fcntl.h>
+#import <mach-o/dyld.h>
+#import <signal.h>
+#import <unistd.h>
+
+static NSString *DocsDir(void)
+{
+    return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+}
 
 static NSString *UserdataDir(void)
 {
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    return [docs stringByAppendingPathComponent:@"userdata"];
+    return [DocsDir() stringByAppendingPathComponent:@"userdata"];
+}
+
+// ---- Crash capture ----
+static char gCrashPath[1024], gHeader[512];
+static FILE *gLog;   // Documents/log.txt: this session's log (the app's notes and the page's messages)
+
+static void LogLine(NSString *line)
+{
+    if (gLog == NULL)
+        return;
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.dateFormat = @"HH:mm:ss.SSS";
+    fprintf(gLog, "%s %s\n", [f stringFromDate:[NSDate date]].UTF8String, line.UTF8String);
+    fflush(gLog);
+}
+
+static void WriteAll(int fd, const char *s)
+{
+    size_t n = strlen(s);
+    while (n > 0)
+    {
+        ssize_t w = write(fd, s, n);
+        if (w <= 0)
+            return;
+        s += w;
+        n -= (size_t)w;
+    }
+}
+
+// Signal handler: only async-signal-safe calls (open, write, backtrace_symbols_fd), then the default action.
+static void OnSignal(int sig)
+{
+    int fd = open(gCrashPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0)
+    {
+        const char *name = sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" : sig == SIGILL ? "SIGILL"
+                         : sig == SIGABRT ? "SIGABRT" : sig == SIGFPE ? "SIGFPE" : sig == SIGTRAP ? "SIGTRAP" : "signal";
+        WriteAll(fd, "The app crashed: ");
+        WriteAll(fd, name);
+        WriteAll(fd, "\n");
+        WriteAll(fd, gHeader);
+        void *frames[64];
+        int n = backtrace(frames, 64);
+        backtrace_symbols_fd(frames, n, fd);
+        close(fd);
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void OnException(NSException *e)
+{
+    NSString *text = [NSString stringWithFormat:@"The app crashed: %@\n%@\n%s%@\n", e.name, e.reason, gHeader,
+                      [e.callStackSymbols componentsJoinedByString:@"\n"]];
+    [text writeToFile:@(gCrashPath) atomically:NO encoding:NSUTF8StringEncoding error:nil];
+}
+
+static void InstallCrashCapture(void)
+{
+    NSString *docs = DocsDir();
+    snprintf(gCrashPath, sizeof(gCrashPath), "%s", [docs stringByAppendingPathComponent:@"last-crash.txt"].fileSystemRepresentation);
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    // the slide turns the addresses in a report back into functions (llvm-symbolizer on the PC)
+    snprintf(gHeader, sizeof(gHeader), "Version %s (%s), iOS %s, %s, slide 0x%lx\n",
+             [info[@"CFBundleShortVersionString"] UTF8String], [info[@"CFBundleVersion"] UTF8String],
+             UIDevice.currentDevice.systemVersion.UTF8String, UIDevice.currentDevice.model.UTF8String,
+             (unsigned long)_dyld_get_image_vmaddr_slide(0));
+    NSString *logPath = [docs stringByAppendingPathComponent:@"log.txt"];
+    gLog = fopen(logPath.fileSystemRepresentation, "w");
+    LogLine([NSString stringWithFormat:@"launch: %s", gHeader]);
+    NSSetUncaughtExceptionHandler(OnException);
+    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP };
+    for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)
+        signal(sigs[i], OnSignal);
+}
+
+static NSString *LogTail(NSUInteger lines)
+{
+    NSString *log = [NSString stringWithContentsOfFile:[DocsDir() stringByAppendingPathComponent:@"log.txt"] encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    NSArray *all = [log componentsSeparatedByString:@"\n"];
+    NSUInteger from = all.count > lines ? all.count - lines : 0;
+    return [[all subarrayWithRange:NSMakeRange(from, all.count - from)] componentsJoinedByString:@"\n"];
 }
 
 @interface BundleScheme : NSObject <WKURLSchemeHandler>
@@ -44,7 +139,7 @@ static NSString *UserdataDir(void)
 }
 @end
 
-@interface GameController : UIViewController <WKScriptMessageHandler>
+@interface GameController : UIViewController <WKScriptMessageHandler, WKNavigationDelegate>
 @end
 
 @implementation GameController
@@ -82,6 +177,7 @@ static NSString *UserdataDir(void)
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;   // music without a first tap
     [config.userContentController addScriptMessageHandler:self name:@"save"];
+    [config.userContentController addScriptMessageHandler:self name:@"log"];
     [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:[self nativeFilesScript]
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 
@@ -96,7 +192,14 @@ static NSString *UserdataDir(void)
     // needs compiler-rt, which a plain LLVM for Windows does not ship.
     if ([_web respondsToSelector:@selector(setInspectable:)])
         [_web setValue:@YES forKey:@"inspectable"];
+    _web.navigationDelegate = self;
     [self.view addSubview:_web];
+    // three fingers held for a second: share the session log and the crash reports
+    UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(shareLogs:)];
+    press.numberOfTouchesRequired = 3;
+    press.minimumPressDuration = 1.0;
+    press.cancelsTouchesInView = NO;
+    [self.view addGestureRecognizer:press];
     // dpr=2: the game draws at 2x the screen's points (the phone's own 3x makes every effect pass much heavier)
     [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"bravely://app/index.html?dpr=2"]]];
 }
@@ -104,6 +207,11 @@ static NSString *UserdataDir(void)
 // {"path": "saves/pokeemerald.sav", "data": "<base64>"} from the page: written under Documents/userdata.
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
 {
+    if ([message.name isEqualToString:@"log"])
+    {
+        LogLine([NSString stringWithFormat:@"page: %@", message.body]);
+        return;
+    }
     NSDictionary *body = [message.body isKindOfClass:[NSDictionary class]] ? message.body : nil;
     NSString *rel = body[@"path"], *b64 = body[@"data"];
     if (![rel isKindOfClass:[NSString class]] || ![b64 isKindOfClass:[NSString class]] || [rel containsString:@".."] || [rel hasPrefix:@"/"])
@@ -112,6 +220,75 @@ static NSString *UserdataDir(void)
     NSString *full = [UserdataDir() stringByAppendingPathComponent:rel];
     [[NSFileManager defaultManager] createDirectoryAtPath:full.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     [data writeToFile:full atomically:YES];
+}
+
+// The game runs in WebKit's web content process; iOS may stop it (mostly for memory). Note it and start again.
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView
+{
+    LogLine(@"web content process terminated");
+    NSString *text = [NSString stringWithFormat:@"The game's web process was stopped by iOS (most often: out of memory).\n%s\nLast lines of the session log:\n%@\n",
+                      gHeader, LogTail(80)];
+    [text writeToFile:@(gCrashPath) atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [self offerCrashReport];
+    [webView reload];
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error
+{
+    LogLine([NSString stringWithFormat:@"page load failed: %@", error]);
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error
+{
+    LogLine([NSString stringWithFormat:@"page failed: %@", error]);
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    [self offerCrashReport];
+}
+
+// A report from the last run (or from a web process that just stopped): kept as crash-<time>.txt and offered.
+- (void)offerCrashReport
+{
+    NSString *report = [NSString stringWithContentsOfFile:@(gCrashPath) encoding:NSUTF8StringEncoding error:nil];
+    if (report.length == 0 || self.presentedViewController != nil)
+        return;
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.dateFormat = @"yyyyMMdd-HHmmss";
+    NSString *kept = [DocsDir() stringByAppendingPathComponent:[NSString stringWithFormat:@"crash-%@.txt", [f stringFromDate:[NSDate date]]]];
+    [[NSFileManager defaultManager] moveItemAtPath:@(gCrashPath) toPath:kept error:nil];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Bravely Emerald crashed"
+        message:@"A crash report was saved. Copy or share it to get it fixed." preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        UIPasteboard.generalPasteboard.string = report;
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Share" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [self shareItems:@[ [NSURL fileURLWithPath:kept] ]];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)shareLogs:(UILongPressGestureRecognizer *)press
+{
+    if (press.state != UIGestureRecognizerStateBegan || self.presentedViewController != nil)
+        return;
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:DocsDir() error:nil])
+        if ([name isEqualToString:@"log.txt"] || ([name hasPrefix:@"crash-"] && [name hasSuffix:@".txt"]))
+            [items addObject:[NSURL fileURLWithPath:[DocsDir() stringByAppendingPathComponent:name]]];
+    if (items.count > 0)
+        [self shareItems:items];
+}
+
+- (void)shareItems:(NSArray *)items
+{
+    UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.view;   // iPad
+    share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    [self presentViewController:share animated:YES completion:nil];
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
@@ -151,6 +328,7 @@ int main(int argc, char *argv[])
 {
     @autoreleasepool
     {
+        InstallCrashCapture();
         return UIApplicationMain(argc, argv, nil, NSStringFromClass([AppDelegate class]));
     }
 }
