@@ -127,10 +127,23 @@ static NSString *UserdataDir(void)
 @implementation AppDelegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options
 {
-    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    return YES;   // the window comes from SceneDelegate (UIApplicationSceneManifest in Info.plist)
+}
+@end
+
+// Scene life cycle: apps built with recent SDKs must use it, an app without it does not launch.
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (strong, nonatomic) UIWindow *window;
+@end
+
+@implementation SceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options
+{
+    if (![scene isKindOfClass:[UIWindowScene class]])
+        return;
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.rootViewController = [GameController new];
     [self.window makeKeyAndVisible];
-    return YES;
 }
 @end
 
